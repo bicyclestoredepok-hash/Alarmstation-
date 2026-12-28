@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Alarm Stasiun" />
+  <title>Alarm Stasiun - Pengingat KRL & MRT</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          animation: {
+            'radar-ping': 'radarPing 2s cubic-bezier(0, 0, 0.2, 1) infinite',
+            'alarm-flash': 'alarmFlash 0.6s ease-in-out infinite alternate',
+          },
+          keyframes: {
+            radarPing: {
+              '0%': { transform: 'scale(0.8)', opacity: '0.8' },
+              '100%': { transform: 'scale(2.2)', opacity: '0' },
+            },
+            alarmFlash: {
+              '0%': { backgroundColor: 'rgba(185, 28, 28, 0.96)' },
+              '100%': { backgroundColor: 'rgba(239, 68, 68, 0.98)' },
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #020617;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Styling slider modern untuk sentuhan satu tangan */
+    input[type='range'] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type='range']::-webkit-slider-runnable-track {
+      height: 10px;
+      border-radius: 9999px;
+      background: #1e293b;
+    }
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -7px;
+      background-color: #10b981;
+      height: 24px;
+      width: 24px;
+      border-radius: 9999px;
+      border: 3px solid #f8fafc;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.6);
+      transition: transform 0.15s ease;
+    }
+    input[type='range']::-webkit-slider-thumb:active {
+      transform: scale(1.18);
+    }
+    input[type='range']::-moz-range-track {
+      height: 10px;
+      border-radius: 9999px;
+      background: #1e293b;
+    }
+    input[type='range']::-moz-range-thumb {
+      background-color: #10b981;
+      height: 24px;
+      width: 24px;
+      border-radius: 9999px;
+      border: 3px solid #f8fafc;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.6);
+    }
+
+    /* Scrollbar rapi untuk dropdown */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen w-full flex flex-col items-center justify-start sm:justify-center p-3 sm:p-6 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950">
+
+  <!-- Container Utama Bergaya Widget HP -->
+  <main class="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800/80 rounded-3xl shadow-2xl shadow-black/60 overflow-hidden flex flex-col">
+
+    <!-- Header Widget -->
+    <header class="px-5 pt-5 pb-3 flex items-center justify-between border-b border-slate-800/70">
+      <div class="flex items-center gap-3">
+        <div class="relative flex items-center justify-center w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+          <!-- Ikon Kereta SVG -->
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="3" width="16" height="16" rx="3" />
+            <path d="M4 11h16" />
+            <path d="M12 3v8" />
+            <path d="m8 19-2 3" />
+            <path d="m18 22-2-3" />
+            <circle cx="8.5" cy="15.5" r="1" fill="currentColor" />
+            <circle cx="15.5" cy="15.5" r="1" fill="currentColor" />
+          </svg>
+          <!-- Titik Status -->
+          <span id="headerDot" class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-slate-500 border-2 border-slate-900"></span>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-white leading-tight">Alarm Stasiun</h1>
+          <p id="statusSubtitle" class="text-xs font-medium text-slate-400">Siap menemani perjalanan KRL</p>
+        </div>
+      </div>
+
+      <!-- Tombol Wake Lock -->
+      <button
+        id="wakeLockBtn"
+        type="button"
+        title="Jaga Layar Tetap Menyala"
+        class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/80 border border-slate-700/70 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition active:scale-95"
+      >
+        <svg id="wakeLockIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+        <span id="wakeLockText">Layar</span>
+      </button>
+    </header>
+
+    <!-- Konten Utama -->
+    <div class="p-5 flex flex-col gap-5">
+
+      <!-- Area Radar & Jarak Langsung -->
+      <section class="relative bg-slate-950/70 border border-slate-800/80 rounded-2xl p-4 flex flex-col items-center text-center overflow-hidden">
+        <!-- Animasi Radar saat Siaga -->
+        <div id="radarRing" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-36 h-36 rounded-full border-2 border-emerald-500/40 animate-radar-ping pointer-events-none"></div>
+        <div id="radarRing2" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full bg-emerald-500/10 pointer-events-none"></div>
+
+        <!-- Badge Status GPS & Mode -->
+        <div class="w-full flex items-center justify-between text-[11px] font-semibold mb-2 z-10">
+          <span id="gpsStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700/60">
+            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+            GPS Nonaktif
+          </span>
+          <span id="accuracyText" class="text-slate-400">Akurasi: -</span>
+        </div>
+
+        <!-- Jarak Besar -->
+        <div class="my-2 z-10">
+          <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-0.5">Jarak ke Tujuan</p>
+          <div id="distanceDisplay" class="text-4xl sm:text-5xl font-black tracking-tight text-white tabular-nums">
+            -- <span class="text-xl font-bold text-slate-400">km</span>
+          </div>
+          <p id="targetLabel" class="text-xs font-medium text-emerald-400 mt-1">Stasiun Kebayoran</p>
+        </div>
+
+        <!-- Progress Bar Mendekat ke Radius -->
+        <div class="w-full mt-3 z-10">
+          <div class="flex justify-between text-[11px] font-medium text-slate-400 mb-1.5">
+            <span>Progres ke Zona Alarm</span>
+            <span id="progressPercent" class="text-slate-300 tabular-nums">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="progressBar" class="h-full w-0 bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 rounded-full transition-all duration-500"></div>
+          </div>
+          <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+            <span>Jauh (3+ km)</span>
+            <span id="radiusMarkerText" class="text-amber-400/90 font-semibold">Zona Alarm ≤ 1.000 m</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pilihan Stasiun Tujuan -->
+      <section class="flex flex-col gap-2">
+        <label for="stationSearch" class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+          <span>Stasiun Tujuan</span>
+          <span class="text-[11px] font-medium normal-case text-emerald-400">KRL Jabodetabek</span>
+        </label>
+
+        <!-- Input Cari Cepat Stasiun -->
+        <div class="relative">
+          <input
+            id="stationSearch"
+            type="text"
+            placeholder="Cari stasiun (mis. Kebayoran, Depok)..."
+            autocomplete="off"
+            class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition"
+          />
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+        </div>
+
+        <!-- Dropdown Pilihan Stasiun -->
+        <select
+          id="stationSelect"
+          class="w-full px-3.5 py-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-semibold text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition cursor-pointer"
+        ></select>
+
+        <!-- Input Koordinat Kustom (muncul saat dipilih) -->
+        <div id="customCoordsBox" class="hidden grid grid-cols-2 gap-2.5 mt-1 p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+          <div>
+            <label for="customName" class="block text-[11px] font-medium text-slate-400 mb-1">Nama Lokasi</label>
+            <input
+              id="customName"
+              type="text"
+              value="Stasiun Kustom"
+              class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div class="flex items-end">
+            <span class="text-[10px] text-slate-500 leading-tight pb-1">Masukkan titik desimal (contoh: -6.2372)</span>
+          </div>
+          <div>
+            <label for="customLat" class="block text-[11px] font-medium text-slate-400 mb-1">Latitude</label>
+            <input
+              id="customLat"
+              type="number"
+              step="any"
+              placeholder="-6.2372"
+              value="-6.2372"
+              class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div>
+            <label for="customLng" class="block text-[11px] font-medium text-slate-400 mb-1">Longitude</label>
+            <input
+              id="customLng"
+              type="number"
+              step="any"
+              placeholder="106.7825"
+              value="106.7825"
+              class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+        </div>
+      </section>
+
+      <!-- Pengaturan Radius Alarm -->
+      <section class="bg-slate-950/50 border border-slate-800/80 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <label for="radiusSlider" class="text-xs font-bold uppercase tracking-wider text-slate-400">Radius Alarm</label>
+          <span id="radiusValueBadge" class="px-2.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 text-sm font-extrabold tabular-nums">
+            1.000 m (1 km)
+          </span>
+        </div>
+        <input
+          id="radiusSlider"
+          type="range"
+          min="250"
+          max="3000"
+          step="50"
+          value="1000"
+          class="w-full my-1"
+        />
+        <div class="flex justify-between text-[10px] font-medium text-slate-500 mt-1">
+          <span>250 m</span>
+          <span>1.000 m</span>
+          <span>2.000 m</span>
+          <span>3.000 m</span>
+        </div>
+      </section>
+
+      <!-- Tombol Aksi Utama (Satu Tangan) -->
+      <button
+        id="toggleTrackingBtn"
+        type="button"
+        class="w-full py-4 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold text-base tracking-wide shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2.5 transition"
+      >
+        <svg id="toggleIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+        <span id="toggleBtnText">Aktifkan Mode Siaga</span>
+      </button>
+
+      <!-- Tombol Uji Coba / Demo -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button
+          id="testAlarmBtn"
+          type="button"
+          class="py-3 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-xs font-bold text-amber-400 flex items-center justify-center gap-1.5 transition active:scale-95"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          Tes Bunyi & Getar
+        </button>
+
+        <button
+          id="simulateBtn"
+          type="button"
+          class="py-3 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-xs font-bold text-sky-400 flex items-center justify-center gap-1.5 transition active:scale-95"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" />
+          </svg>
+          <span id="simulateBtnText">Simulasi Mendekat</span>
+        </button>
+      </div>
+
+      <!-- Catatan Toast / Info Singkat -->
+      <div id="infoToast" class="hidden px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-medium text-center"></div>
+
+      <!-- Panduan Singkat Add to Home Screen -->
+      <footer class="pt-2 border-t border-slate-800/70 text-[11px] text-slate-400 leading-relaxed text-center">
+        <p class="font-semibold text-slate-300 mb-0.5">💡 Jadikan seperti Aplikasi / Widget di HP:</p>
+        <p>Ketuk menu browser (<span class="text-slate-200">⋮</span> di Android atau <span class="text-slate-200">Bagikan</span> di iOS) → pilih <span class="text-emerald-400 font-semibold">"Tambahkan ke Layar Utama"</span>.</p>
+      </footer>
+    </div>
+  </main>
+
+  <!-- Overlay Fullscreen Alarm Berbunyi -->
+  <div
+    id="alarmOverlay"
+    class="hidden fixed inset-0 z-50 flex flex-col items-center justify-center p-6 text-center animate-alarm-flash"
+  >
+    <div class="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center mb-6 animate-bounce">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-14 h-14 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      </svg>
+    </div>
+
+    <h2 class="text-4xl sm:text-5xl font-black text-white tracking-tight mb-3 drop-shadow">
+      BANGUN!
+    </h2>
+    <p id="alarmOverlayMessage" class="text-lg sm:text-xl font-bold text-red-50 max-w-sm mb-8">
+      Sudah masuk radius Stasiun Kebayoran!
+    </p>
+
+    <button
+      id="stopAlarmBtn"
+      type="button"
+      class="w-full max-w-xs py-5 px-6 rounded-2xl bg-white text-red-700 font-black text-xl tracking-wide shadow-2xl active:scale-95 transition"
+    >
+      MATIKAN ALARM
+    </button>
+  </div>
+
+  <script>
+    /**
+     * Daftar Stasiun KRL Jabodetabek dengan koordinat GPS akurat
+     */
+    const STATIONS = [
+      { id: 'kebayoran', name: 'Stasiun Kebayoran', lat: -6.2372, lng: 106.7825 },
+      { id: 'palmerah', name: 'Stasiun Palmerah', lat: -6.2073, lng: 106.7975 },
+      { id: 'tanah-abang', name: 'Stasiun Tanah Abang', lat: -6.1856, lng: 106.8108 },
+      { id: 'sudirman', name: 'Stasiun Sudirman', lat: -6.2024, lng: 106.8235 },
+      { id: 'manggarai', name: 'Stasiun Manggarai', lat: -6.2098, lng: 106.8502 },
+      { id: 'depok', name: 'Stasiun Depok', lat: -6.4048, lng: 106.8171 },
+      { id: 'depok-baru', name: 'Stasiun Depok Baru', lat: -6.3910, lng: 106.8216 },
+      { id: 'pondok-cina', name: 'Stasiun Pondok Cina', lat: -6.3690, lng: 106.8322 },
+      { id: 'ui', name: 'Stasiun UI', lat: -6.3606, lng: 106.8317 },
+      { id: 'pasar-minggu', name: 'Stasiun Pasar Minggu', lat: -6.2844, lng: 106.8447 },
+      { id: 'tebet', name: 'Stasiun Tebet', lat: -6.2261, lng: 106.8583 },
+      { id: 'jakarta-kota', name: 'Stasiun Jakarta Kota', lat: -6.1376, lng: 106.8146 },
+      { id: 'serpong', name: 'Stasiun Serpong', lat: -6.3199, lng: 106.6653 },
+      { id: 'bogor', name: 'Stasiun Bogor', lat: -6.5957, lng: 106.7905 },
+      { id: 'custom', name: 'Koordinat Kustom', lat: null, lng: null },
+    ];
+
+    // Referensi Elemen DOM
+    const stationSearch = document.getElementById('stationSearch');
+    const stationSelect = document.getElementById('stationSelect');
+    const customCoordsBox = document.getElementById('customCoordsBox');
+    const customName = document.getElementById('customName');
+    const customLat = document.getElementById('customLat');
+    const customLng = document.getElementById('customLng');
+
+    const radiusSlider = document.getElementById('radiusSlider');
+    const radiusValueBadge = document.getElementById('radiusValueBadge');
+    const radiusMarkerText = document.getElementById('radiusMarkerText');
+
+    const distanceDisplay = document.getElementById('distanceDisplay');
+    const targetLabel = document.getElementById('targetLabel');
+    const progressBar = document.getElementById('progressBar');
+    const progressPercent = document.getElementById('progressPercent');
+    const gpsStatusBadge = document.getElementById('gpsStatusBadge');
+    const accuracyText = document.getElementById('accuracyText');
+    const headerDot = document.getElementById('headerDot');
+    const statusSubtitle = document.getElementById('statusSubtitle');
+    const radarRing = document.getElementById('radarRing');
+    const radarRing2 = document.getElementById('radarRing2');
+
+    const toggleTrackingBtn = document.getElementById('toggleTrackingBtn');
+    const toggleBtnText = document.getElementById('toggleBtnText');
+    const testAlarmBtn = document.getElementById('testAlarmBtn');
+    const simulateBtn = document.getElementById('simulateBtn');
+    const simulateBtnText = document.getElementById('simulateBtnText');
+    const wakeLockBtn = document.getElementById('wakeLockBtn');
+    const wakeLockIcon = document.getElementById('wakeLockIcon');
+    const wakeLockText = document.getElementById('wakeLockText');
+
+    const alarmOverlay = document.getElementById('alarmOverlay');
+    const alarmOverlayMessage = document.getElementById('alarmOverlayMessage');
+    const stopAlarmBtn = document.getElementById('stopAlarmBtn');
+    const infoToast = document.getElementById('infoToast');
+
+    // State Aplikasi
+    let watchId = null;
+    let isTracking = false;
+    let isSimulating = false;
+    let simulationTimer = null;
+    let simulatedDistance = 2500;
+    let alarmTriggered = false;
+    let audioCtx = null;
+    let alarmInterval = null;
+    let wakeLockSentinel = null;
+    let toastTimeout = null;
+
+    /**
+     * Menampilkan pesan info sementara (pengganti alert)
+     */
+    function showToast(message) {
+      infoToast.textContent = message;
+      infoToast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        infoToast.classList.add('hidden');
+      }, 3800);
+    }
+
+    /**
+     * Memformat angka meter dengan titik ribuan ala Indonesia
+     */
+    function formatNumber(num) {
+      return Math.round(num).toLocaleString('id-ID');
+    }
+
+    /**
+     * Mengisi opsi dropdown stasiun (mendukung filter pencarian)
+     */
+    function renderStationOptions(filterText = '') {
+      const currentVal = stationSelect.value || 'kebayoran';
+      const query = filterText.trim().toLowerCase();
+      stationSelect.innerHTML = '';
+
+      const filtered = STATIONS.filter((st) =>
+        st.name.toLowerCase().includes(query) || st.id === 'custom'
+      );
+
+      filtered.forEach((st) => {
+        const opt = document.createElement('option');
+        opt.value = st.id;
+        opt.textContent = st.id === 'custom' ? '📍 Koordinat Kustom (Manual)' : st.name;
+        stationSelect.appendChild(opt);
+      });
+
+      if (filtered.some((s) => s.id === currentVal)) {
+        stationSelect.value = currentVal;
+      } else if (filtered.length > 0) {
+        stationSelect.value = filtered[0].id;
+      }
+
+      handleStationChange();
+    }
+
+    /**
+     * Mendapatkan objek stasiun tujuan yang sedang dipilih
+     */
+    function getSelectedTarget() {
+      const selectedId = stationSelect.value;
+      if (selectedId === 'custom') {
+        const lat = parseFloat(customLat.value);
+        const lng = parseFloat(customLng.value);
+        return {
+          name: customName.value.trim() || 'Lokasi Kustom',
+          lat: isNaN(lat) ? -6.2372 : lat,
+          lng: isNaN(lng) ? 106.7825 : lng,
+        };
+      }
+      return STATIONS.find((s) => s.id === selectedId) || STATIONS[0];
+    }
+
+    /**
+     * Menangani perubahan pilihan stasiun
+     */
+    function handleStationChange() {
+      const isCustom = stationSelect.value === 'custom';
+      customCoordsBox.classList.toggle('hidden', !isCustom);
+      const target = getSelectedTarget();
+      targetLabel.textContent = target.name;
+      if (alarmTriggered) {
+        stopAlarm();
+      }
+    }
+
+    /**
+     * Memperbarui label radius saat slider digeser
+     */
+    function updateRadiusUI() {
+      const val = parseInt(radiusSlider.value, 10);
+      const kmText = val >= 1000 ? ` (${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 2)} km)` : '';
+      radiusValueBadge.textContent = `${formatNumber(val)} m${kmText}`;
+      radiusMarkerText.textContent = `Zona Alarm ≤ ${formatNumber(val)} m`;
+    }
+
+    /**
+     * Rumus Haversine: Menghitung jarak antara 2 koordinat GPS dalam satuan meter
+     */
+    function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371e3; // Radius bumi dalam meter
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    /**
+     * Memperbarui tampilan jarak & progress bar
+     */
+    function updateDistanceUI(distanceMeters) {
+      const radius = parseInt(radiusSlider.value, 10);
+
+      if (distanceMeters >= 1000) {
+        const km = (distanceMeters / 1000).toFixed(2).replace('.', ',');
+        distanceDisplay.innerHTML = `${km} <span class="text-xl font-bold text-slate-400">km</span>`;
+      } else {
+        distanceDisplay.innerHTML = `${formatNumber(distanceMeters)} <span class="text-xl font-bold text-slate-400">m</span>`;
+      }
+
+      // Hitung persentase mendekat (patokan maksimal 3 km di luar radius atau 3.000 m)
+      const maxRef = Math.max(3000, radius + 1500);
+      let pct = 0;
+      if (distanceMeters <= radius) {
+        pct = 100;
+      } else {
+        pct = Math.max(0, Math.min(100, ((maxRef - distanceMeters) / (maxRef - radius)) * 100));
+      }
+      const roundedPct = Math.round(pct);
+      progressBar.style.width = `${roundedPct}%`;
+      progressPercent.textContent = `${roundedPct}%`;
+
+      // Cek apakah sudah masuk zona radius alarm
+      if (distanceMeters <= radius && (isTracking || isSimulating) && !alarmTriggered) {
+        triggerAlarm(getSelectedTarget().name);
+      }
+    }
+
+    /**
+     * Inisialisasi AudioContext (harus dipicu interaksi user)
+     */
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    /**
+     * Memainkan satu siklus bunyi sirine/beeper nyaring dengan Web Audio API
+     */
+    function playSirenBeep() {
+      if (!audioCtx) return;
+      try {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.exponentialRampToValueAtTime(1480, now + 0.25);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.5);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.45, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.56);
+      } catch (e) {
+        // Abaikan jika audio diblokir browser
+      }
+    }
+
+    /**
+     * Memicu alarm bunyi, getar, dan overlay merah fullscreen
+     */
+    function triggerAlarm(stationName, isTestOnly = false) {
+      ensureAudioContext();
+      alarmTriggered = true;
+
+      alarmOverlayMessage.textContent = isTestOnly
+        ? `Uji coba alarm untuk ${stationName}`
+        : `Sudah masuk radius ${stationName}!`;
+      alarmOverlay.classList.remove('hidden');
+
+      // Bunyi berulang + getar HP
+      const firePattern = () => {
+        playSirenBeep();
+        if (navigator.vibrate) {
+          navigator.vibrate([500, 200, 500, 200, 1000]);
+        }
+      };
+
+      firePattern();
+      clearInterval(alarmInterval);
+      alarmInterval = setInterval(firePattern, 1200);
+    }
+
+    /**
+     * Mematikan alarm & menghentikan getaran
+     */
+    function stopAlarm() {
+      alarmTriggered = false;
+      clearInterval(alarmInterval);
+      alarmInterval = null;
+      if (navigator.vibrate) {
+        navigator.vibrate(0);
+      }
+      alarmOverlay.classList.add('hidden');
+
+      // Hentikan simulasi jika sedang berjalan
+      if (isSimulating) {
+        stopSimulation();
+      }
+    }
+
+    /**
+     * Memperbarui UI tombol & radar saat mode Siaga aktif/nonaktif
+     */
+    function setTrackingUI(active) {
+      radarRing.classList.toggle('hidden', !active);
+      radarRing2.classList.toggle('hidden', !active);
+
+      if (active) {
+        toggleTrackingBtn.classList.remove('bg-emerald-500', 'hover:bg-emerald-400', 'text-slate-950');
+        toggleTrackingBtn.classList.add('bg-red-500/90', 'hover:bg-red-500', 'text-white');
+        toggleBtnText.textContent = 'Matikan Mode Siaga';
+        headerDot.classList.remove('bg-slate-500');
+        headerDot.classList.add('bg-emerald-400', 'animate-pulse');
+        statusSubtitle.textContent = 'Memantau posisi GPS...';
+        gpsStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> GPS Aktif`;
+        gpsStatusBadge.classList.add('text-emerald-300', 'border-emerald-500/40');
+      } else {
+        toggleTrackingBtn.classList.add('bg-emerald-500', 'hover:bg-emerald-400', 'text-slate-950');
+        toggleTrackingBtn.classList.remove('bg-red-500/90', 'hover:bg-red-500', 'text-white');
+        toggleBtnText.textContent = 'Aktifkan Mode Siaga';
+        headerDot.classList.add('bg-slate-500');
+        headerDot.classList.remove('bg-emerald-400', 'animate-pulse');
+        statusSubtitle.textContent = 'Siap menemani perjalanan KRL';
+        gpsStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> GPS Nonaktif`;
+        gpsStatusBadge.classList.remove('text-emerald-300', 'border-emerald-500/40');
+        accuracyText.textContent = 'Akurasi: -';
+      }
+    }
+
+    /**
+     * Memulai pelacakan GPS Real-Time
+     */
+    function startTracking() {
+      if (!navigator.geolocation) {
+        showToast('Browser ini tidak mendukung pelacakan GPS.');
+        return;
+      }
+
+      if (isSimulating) stopSimulation();
+      ensureAudioContext();
+      isTracking = true;
+      alarmTriggered = false;
+      setTrackingUI(true);
+
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          const target = getSelectedTarget();
+          const distance = calculateHaversineDistance(latitude, longitude, target.lat, target.lng);
+
+          accuracyText.textContent = `Akurasi: ±${formatNumber(accuracy)} m`;
+          updateDistanceUI(distance);
+        },
+        (err) => {
+          let msg = 'Gagal mengambil lokasi GPS.';
+          if (err.code === 1) msg = 'Izin lokasi ditolak. Mohon izinkan GPS di browser.';
+          if (err.code === 2) msg = 'Sinyal GPS tidak tersedia. Coba di dekat jendela kereta.';
+          if (err.code === 3) msg = 'Waktu pencarian GPS habis.';
+          showToast(msg);
+          stopTracking();
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 3000,
+          timeout: 15000,
+        }
+      );
+    }
+
+    /**
+     * Menghentikan pelacakan GPS
+     */
+    function stopTracking() {
+      isTracking = false;
+      if (watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      setTrackingUI(false);
+    }
+
+    /**
+     * Fitur Simulasi Mendekat (Demo tanpa naik kereta)
+     */
+    function startSimulation() {
+      if (isTracking) stopTracking();
+      ensureAudioContext();
+
+      isSimulating = true;
+      alarmTriggered = false;
+      simulatedDistance = 2500; // Mulai dari 2,5 km
+      simulateBtnText.textContent = 'Stop Simulasi';
+      radarRing.classList.remove('hidden');
+      radarRing2.classList.remove('hidden');
+      gpsStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span> Mode Simulasi`;
+      statusSubtitle.textContent = 'Mensimulasikan kereta mendekat...';
+      accuracyText.textContent = 'Demo: Otomatis';
+
+      updateDistanceUI(simulatedDistance);
+
+      simulationTimer = setInterval(() => {
+        simulatedDistance = Math.max(0, simulatedDistance - 250);
+        updateDistanceUI(simulatedDistance);
+
+        if (alarmTriggered) {
+          clearInterval(simulationTimer);
+          simulationTimer = null;
+        }
+      }, 650);
+    }
+
+    function stopSimulation() {
+      isSimulating = false;
+      clearInterval(simulationTimer);
+      simulationTimer = null;
+      simulateBtnText.textContent = 'Simulasi Mendekat';
+      radarRing.classList.add('hidden');
+      radarRing2.classList.add('hidden');
+      gpsStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> GPS Nonaktif`;
+      statusSubtitle.textContent = 'Siap menemani perjalanan KRL';
+      accuracyText.textContent = 'Akurasi: -';
+    }
+
+    /**
+     * Wake Lock API: Mencegah layar HP mati otomatis
+     */
+    async function toggleWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        showToast('Browser ini belum mendukung fitur jaga layar menyala.');
+        return;
+      }
+
+      try {
+        if (wakeLockSentinel) {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+          wakeLockBtn.classList.remove('border-amber-500/50', 'bg-amber-500/15', 'text-amber-300');
+          wakeLockIcon.classList.remove('text-amber-400');
+          wakeLockText.textContent = 'Layar';
+          showToast('Penguncian layar dinonaktifkan.');
+        } else {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockBtn.classList.add('border-amber-500/50', 'bg-amber-500/15', 'text-amber-300');
+          wakeLockIcon.classList.add('text-amber-400');
+          wakeLockText.textContent = 'Nyala';
+          showToast('Layar HP dijaga tetap menyala selama perjalanan.');
+
+          wakeLockSentinel.addEventListener('release', () => {
+            wakeLockSentinel = null;
+            wakeLockBtn.classList.remove('border-amber-500/50', 'bg-amber-500/15', 'text-amber-300');
+            wakeLockIcon.classList.remove('text-amber-400');
+            wakeLockText.textContent = 'Layar';
+          });
+        }
+      } catch (err) {
+        showToast('Tidak dapat mengaktifkan mode layar menyala.');
+      }
+    }
+
+    // Event Listeners
+    stationSearch.addEventListener('input', (e) => renderStationOptions(e.target.value));
+    stationSelect.addEventListener('change', handleStationChange);
+    customName.addEventListener('input', handleStationChange);
+    radiusSlider.addEventListener('input', updateRadiusUI);
+
+    toggleTrackingBtn.addEventListener('click', () => {
+      if (isTracking) {
+        stopTracking();
+      } else {
+        startTracking();
+      }
+    });
+
+    testAlarmBtn.addEventListener('click', () => {
+      triggerAlarm(getSelectedTarget().name, true);
+    });
+
+    simulateBtn.addEventListener('click', () => {
+      if (isSimulating) {
+        stopSimulation();
+      } else {
+        startSimulation();
+      }
+    });
+
+    stopAlarmBtn.addEventListener('click', stopAlarm);
+    wakeLockBtn.addEventListener('click', toggleWakeLock);
+
+    // Inisialisasi Awal
+    renderStationOptions('');
+    stationSelect.value = 'kebayoran';
+    handleStationChange();
+    updateRadiusUI();
+  </script>
+</body>
+</html>
